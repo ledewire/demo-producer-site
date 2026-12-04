@@ -4,6 +4,11 @@ import userEvent from '@testing-library/user-event'
 import McpKeysManager from './McpKeysManager'
 import { makeMcpKey } from '@/test/factories'
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}))
+
+const mockPush = vi.fn()
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
@@ -157,17 +162,32 @@ describe('McpKeysManager create', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/network error/i))
   })
+
+  it('sends the user to login when the session has expired', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse({ error: 'Not authenticated' }, 401))
+    renderManager([])
+
+    await fillAndSubmit('Content bot', [/manage content/i])
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/login'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })
 
 describe('McpKeysManager revoke', () => {
   const key = makeMcpKey({ id: 'mcp-key-1', label: 'Old bot' })
 
-  it('revokes a key after confirming, and removes it from the list', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+  async function confirmRevoke() {
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke Old bot' }))
+    expect(mockFetch).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, revoke Old bot' }))
+  }
+
+  it('revokes a key after an inline confirm, and removes it from the list', async () => {
     mockFetch.mockReturnValueOnce(jsonResponse({ ok: true }))
     renderManager([key])
 
-    await userEvent.click(screen.getByRole('button', { name: 'Revoke Old bot' }))
+    await confirmRevoke()
 
     expect(mockFetch).toHaveBeenCalledWith('/api/mcp-keys/mcp-key-1', { method: 'DELETE' })
     await waitFor(() =>
@@ -176,23 +196,31 @@ describe('McpKeysManager revoke', () => {
   })
 
   it('does nothing when the confirm is cancelled', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
     renderManager([key])
 
     await userEvent.click(screen.getByRole('button', { name: 'Revoke Old bot' }))
+    await userEvent.click(screen.getByRole('button', { name: 'No' }))
 
     expect(mockFetch).not.toHaveBeenCalled()
-    expect(screen.getByRole('row', { name: /Old bot/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Revoke Old bot' })).toBeInTheDocument()
   })
 
   it('keeps the key and shows a message when the revoke is refused', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     mockFetch.mockReturnValueOnce(jsonResponse({ error: 'Not found' }, 404))
     renderManager([key])
 
-    await userEvent.click(screen.getByRole('button', { name: 'Revoke Old bot' }))
+    await confirmRevoke()
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not found'))
     expect(screen.getByRole('row', { name: /Old bot/ })).toBeInTheDocument()
+  })
+
+  it('sends the user to login when the session has expired', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse({ error: 'Not authenticated' }, 401))
+    renderManager([key])
+
+    await confirmRevoke()
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/login'))
   })
 })

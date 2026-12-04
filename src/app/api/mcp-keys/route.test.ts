@@ -54,6 +54,21 @@ describe('GET /api/mcp-keys', () => {
     expect(res.status).toBe(401)
     expect(await res.json()).toEqual({ error: 'Not authenticated' })
   })
+
+  it("returns any other API error with the API's status", async () => {
+    mockUserMcpKeys.list.mockRejectedValueOnce(new LedewireError('Service unavailable', 503))
+
+    const res = await GET()
+
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'Service unavailable' })
+  })
+
+  it('rethrows an unexpected error, for Next.js to answer with a 500', async () => {
+    mockUserMcpKeys.list.mockRejectedValueOnce(new Error('unexpected'))
+
+    await expect(GET()).rejects.toThrow('unexpected')
+  })
 })
 
 describe('POST /api/mcp-keys', () => {
@@ -162,5 +177,13 @@ describe('POST /api/mcp-keys', () => {
 
     expect(res.status).toBe(422)
     expect(await res.json()).toEqual({ error: 'label is too long' })
+  })
+
+  it('rethrows an unexpected error, for Next.js to answer with a 500', async () => {
+    mockUserMcpKeys.create.mockRejectedValueOnce(new Error('unexpected'))
+
+    await expect(POST(makeRequest({ label: 'x', can_manage_content: true }))).rejects.toThrow(
+      'unexpected',
+    )
   })
 })

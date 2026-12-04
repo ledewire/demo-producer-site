@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
-import { AuthError, NotFoundError } from '@ledewire/node'
+import { AuthError, ForbiddenError, NotFoundError } from '@ledewire/node'
 
 vi.mock('@/lib/ledewire', () => import('@/__mocks__/ledewire-client'))
 vi.mock('@/lib/session', () => ({
@@ -58,5 +58,20 @@ describe('DELETE /api/mcp-keys/[id]', () => {
 
     expect(res.status).toBe(401)
     expect(mockUserMcpKeys.revoke).not.toHaveBeenCalled()
+  })
+
+  it('returns a 403 from the API as a message', async () => {
+    mockUserMcpKeys.revoke.mockRejectedValueOnce(new ForbiddenError('Forbidden'))
+
+    const res = await revoke('mcp-key-1')
+
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'Forbidden' })
+  })
+
+  it('rethrows an unexpected error, for Next.js to answer with a 500', async () => {
+    mockUserMcpKeys.revoke.mockRejectedValueOnce(new Error('unexpected'))
+
+    await expect(revoke('mcp-key-1')).rejects.toThrow('unexpected')
   })
 })

@@ -5,6 +5,7 @@ vi.mock('next/navigation', () => ({
   redirect: vi.fn(() => {
     throw new Error('NEXT_REDIRECT')
   }),
+  useRouter: () => ({ push: vi.fn() }),
 }))
 vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
 vi.mock('@/lib/session', () => ({ getSession: vi.fn() }))

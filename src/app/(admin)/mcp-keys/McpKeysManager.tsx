@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { McpApiKey } from '@ledewire/node'
 
 interface Store {
@@ -14,7 +15,10 @@ interface Props {
   currentStoreId: string
 }
 
-/** The scopes worth naming: search is on for nearly every key, so it isn't listed. */
+/**
+ * The scopes worth naming: search is on for nearly every key, so it isn't listed. Purchase
+ * can't be chosen here, but the list holds every key the user has, made anywhere.
+ */
 function scopeLabels(key: McpApiKey): string {
   const labels = [
     key.can_manage_content && 'Manage content',
@@ -27,6 +31,7 @@ function scopeLabels(key: McpApiKey): string {
 const headerCell = 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'
 
 export default function McpKeysManager({ initialKeys, stores, currentStoreId }: Props) {
+  const router = useRouter()
   const [keys, setKeys] = useState(initialKeys)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [label, setLabel] = useState('')
@@ -36,7 +41,8 @@ export default function McpKeysManager({ initialKeys, stores, currentStoreId }: 
   // The bearer credential, held only in this component's memory until it's dismissed.
   const [credential, setCredential] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [revoking, setRevoking] = useState<string | null>(null)
+  const [confirmingKeyId, setConfirmingKeyId] = useState<string | null>(null)
+  const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null)
 
   function storeName(storeId: string | null | undefined): string {
     if (!storeId) return 'No Store'
@@ -64,6 +70,10 @@ export default function McpKeysManager({ initialKeys, stores, currentStoreId }: 
           can_read_analytics: canReadAnalytics,
         }),
       })
+      if (res.status === 401) {
+        router.push('/login')
+        return
+      }
       const data = await res.json()
       if (!res.ok) {
         setError(data.error ?? 'Failed to create key')
@@ -81,13 +91,15 @@ export default function McpKeysManager({ initialKeys, stores, currentStoreId }: 
   }
 
   async function handleRevoke(key: McpApiKey) {
-    if (!confirm(`Revoke "${key.label}"? Anything using it stops working. This can't be undone.`)) {
-      return
-    }
+    setConfirmingKeyId(null)
     setError(null)
-    setRevoking(key.id)
+    setRevokingKeyId(key.id)
     try {
       const res = await fetch(`/api/mcp-keys/${encodeURIComponent(key.id)}`, { method: 'DELETE' })
+      if (res.status === 401) {
+        router.push('/login')
+        return
+      }
       if (res.ok) {
         setKeys((prev) => prev.filter((k) => k.id !== key.id))
       } else {
@@ -97,7 +109,7 @@ export default function McpKeysManager({ initialKeys, stores, currentStoreId }: 
     } catch {
       setError('Network error — please try again')
     } finally {
-      setRevoking(null)
+      setRevokingKeyId(null)
     }
   }
 
@@ -228,15 +240,36 @@ export default function McpKeysManager({ initialKeys, stores, currentStoreId }: 
                       )}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600">{scopeLabels(k)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => handleRevoke(k)}
-                        disabled={revoking === k.id}
-                        aria-label={`Revoke ${k.label}`}
-                        className="text-sm text-red-600 hover:text-red-800 disabled:opacity-50"
-                      >
-                        {revoking === k.id ? 'Revoking…' : 'Revoke'}
-                      </button>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {confirmingKeyId === k.id ? (
+                        <span className="inline-flex items-center gap-2">
+                          <span className="text-xs text-gray-500">
+                            Revoke? Anything using it stops working.
+                          </span>
+                          <button
+                            onClick={() => handleRevoke(k)}
+                            aria-label={`Yes, revoke ${k.label}`}
+                            className="text-xs text-red-600 hover:text-red-800 font-medium"
+                          >
+                            Yes
+                          </button>
+                          <button
+                            onClick={() => setConfirmingKeyId(null)}
+                            className="text-xs text-gray-500 hover:text-gray-700"
+                          >
+                            No
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmingKeyId(k.id)}
+                          disabled={revokingKeyId === k.id}
+                          aria-label={`Revoke ${k.label}`}
+                          className="text-sm text-red-600 hover:text-red-800 disabled:opacity-50"
+                        >
+                          {revokingKeyId === k.id ? 'Revoking…' : 'Revoke'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )
