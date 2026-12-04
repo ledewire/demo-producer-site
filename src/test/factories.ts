@@ -1,4 +1,4 @@
-import type { ContentResponse, MerchantUser } from '@ledewire/node'
+import type { ContentResponse, McpApiKey, MerchantUser } from '@ledewire/node'
 import type { MerchantPricingRule, MerchantDomainVerification } from '@/lib/content'
 
 /**
@@ -100,6 +100,22 @@ export function makeDomainVerification(
     verified_at: null,
     checked_at: null,
     created_at: '2026-04-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+export function makeMcpKey(overrides: Partial<McpApiKey> = {}): McpApiKey {
+  return {
+    id: 'mcp-key-1',
+    label: 'Publishing agent',
+    key: 'mcpk_abc123',
+    can_search: true,
+    can_purchase: false,
+    store_id: 'store-abc',
+    can_manage_content: true,
+    can_read_analytics: false,
+    last_used_at: null,
+    created_at: '2026-12-01T00:00:00Z',
     ...overrides,
   }
 }
