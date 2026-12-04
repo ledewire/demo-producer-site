@@ -49,5 +49,5 @@ The five default triage labels, each named for its role. See
 
 ### Domain docs
 
-Single-context: one root `CONTEXT.md` and `docs/adr/`, created on first use. See
+Single-context: one root `GLOSSARY.md` and `docs/adr/`, created on first use. See
 [`docs/agents/domain.md`](docs/agents/domain.md).
