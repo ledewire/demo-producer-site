@@ -2,9 +2,9 @@
 
 ## Development workflow
 
-Every change ships against a GitHub issue with falsifiable acceptance criteria.
+Every change ships against a GitHub issue with falsifiable acceptance criteria and a stated base branch (`staging`, unless the work is a hotfix to production; see [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md)).
 
-1. Branch from the issue: `bin/worktree issue <n>` (an issue-linked branch in its own worktree under `../demo-producer-site-worktrees/`), or `gh issue develop <n> --base main --checkout` to stay in your checkout
+1. Branch from the issue: `bin/worktree issue <n>` (an issue-linked branch in its own worktree under `../demo-producer-site-worktrees/`, cut from the issue's base, which it records for `bin/ship`). To stay in your checkout instead: `gh issue develop <n> --base <base> --checkout`, then `git config branch.<branch>.shipBase <base>`; `bin/ship` refuses a branch with no recorded base
 2. Build it test-first; keep commits focused, [conventionally prefixed](#commit-messages), with a `Refs #<n>` footer
 3. Re-check every acceptance criterion against what you built
 4. Review: `/mattpocock-skills:code-review` and `/security-review` (Claude Code), then `bin/ship --reviewed`

@@ -138,7 +138,21 @@ describe('bin/worktree issue', () => {
     expect(developCalls()).toEqual(['gh issue develop 8 --base staging'])
   })
 
+  it('ignores a Base branch example quoted in a code fence', () => {
+    sb.git(['push', '--quiet', 'origin', 'main:refs/heads/staging'])
+    sb.stub(
+      'issue_body',
+      'Write it like this:\n\n```markdown\n**Base branch:** main\n\n## Base branch\n\nmain\n```\n\n' +
+        '## Base branch\n\nstaging\n',
+    )
+
+    createWorktree()
+
+    expect(developCalls()).toEqual(['gh issue develop 8 --base staging'])
+  })
+
   it.each([
+    ['only a fenced example', '```\n## Base branch\n\nmain\n```\n'],
     ['no base at all', 'Do the thing.\n'],
     ['an empty section', '## Base branch\n\n## Do not\n\nStop.\n'],
     ['a level-1 heading', '# Base branch\n\nmain\n'],

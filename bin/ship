@@ -59,7 +59,9 @@ esac
 base="$(git config "branch.$branch.shipBase" || true)"
 [ -n "$base" ] || die "$branch has no recorded base (branch.$branch.shipBase), and bin/ship never
 guesses one. Make issue branches with 'bin/worktree issue $issue', which records the base
-the issue states."
+the issue states. For a branch made some other way, record it yourself:
+
+  git config branch.$branch.shipBase <base>"
 reviews_dir="$(git rev-parse --absolute-git-dir)/ship-reviews"
 head_sha="$(git rev-parse HEAD)"
 

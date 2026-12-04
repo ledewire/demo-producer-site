@@ -64,6 +64,7 @@ describe('bin/ship', () => {
     expect(r.status).not.toBe(0)
     expect(r.out).toContain('no recorded base')
     expect(r.out).toContain('bin/worktree issue 8')
+    expect(r.out).toContain(`git config branch.${BRANCH}.shipBase <base>`)
     expect(npmRuns()).toEqual([])
     expect(sb.originSha(BRANCH)).toBe('')
     expect(prCreates()).toEqual([])

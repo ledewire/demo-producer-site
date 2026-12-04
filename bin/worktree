@@ -63,14 +63,17 @@ inside() {
 
 # The base branch an issue body (on stdin) states: a **Base branch:** line, else
 # the first non-blank line under a "## Base branch" heading (level 2 or deeper).
-# Backticks around the value are dropped. Prints nothing when it states neither.
+# Backticks around the value are dropped, and fenced code blocks are skipped, so
+# a quoted example never counts. Prints nothing when it states neither.
 issue_base() {
   tr -d '\r' | awk '
-    function bare(v) { gsub(/`/, "", v); sub(/^[ \t]+/, "", v); sub(/[ \t].*$/, "", v); return v }
-    bold == "" && /^\*\*Base branch:\*\*/ { v = $0; sub(/^\*\*Base branch:\*\*/, "", v); bold = bare(v) }
-    section == 1 && /^#/ { section = 2 }
-    section == 1 && NF { heading = bare($0); section = 2 }
-    section == 0 && /^##+[ \t]+Base branch[ \t]*$/ { section = 1 }
+    function branch_token(v) { gsub(/`/, "", v); sub(/^[ \t]+/, "", v); sub(/[ \t].*$/, "", v); return v }
+    /^[ \t]*(```|~~~)/ { in_fence = !in_fence; if (section == "reading") section = "done"; next }
+    in_fence { next }
+    bold == "" && /^\*\*Base branch:\*\*/ { v = $0; sub(/^\*\*Base branch:\*\*/, "", v); bold = branch_token(v) }
+    section == "reading" && /^#/ { section = "done" }
+    section == "reading" && NF { heading = branch_token($0); section = "done" }
+    section == "" && /^##+[ \t]+Base branch[ \t]*$/ { section = "reading" }
     END { print (bold != "" ? bold : heading) }
   '
 }
