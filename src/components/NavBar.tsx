@@ -8,6 +8,7 @@ const allNavLinks = [
   { href: '/content', label: 'Content' },
   { href: '/users', label: 'Authors', ownerOnly: true },
   { href: '/pricing-rules', label: 'Pricing Rules', ownerOnly: true },
+  { href: '/mcp-keys', label: 'MCP Keys' },
 ]
 
 export default async function NavBar() {
