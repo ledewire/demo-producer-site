@@ -75,7 +75,7 @@ export type Sandbox = {
   /** the primary checkout */
   repo: string
   root: string
-  /** a PR body file, as the /pr skill would write it */
+  /** a PR body file, as /mattpocock-skills:pr would write it */
   body: string
   origin: string
   git: (args: string[], cwd?: string) => string

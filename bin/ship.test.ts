@@ -122,7 +122,7 @@ describe('bin/ship', () => {
     const r = sb.run('ship')
 
     expect(r.status).not.toBe(0)
-    expect(r.out).toContain('/pr skill')
+    expect(r.out).toContain('/mattpocock-skills:pr')
     expect(sb.originSha(BRANCH)).toBe('')
   })
 

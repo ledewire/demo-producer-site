@@ -4,7 +4,7 @@
 # closes the issue. Adapted from ledewire/api's bin/ship.
 #
 #   bin/ship --body-file <path>  ship the branch; <path> is the PR body written
-#                                with the /pr skill (Closes #<n> is prepended)
+#                                with /mattpocock-skills:pr (Closes #<n> is prepended)
 #   bin/ship --reviewed          record that /mattpocock-skills:code-review and
 #                                /security-review both ran against the current HEAD
 #
@@ -108,7 +108,7 @@ esac
 repo_slug="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
 pr_url="$(gh pr list --head "$branch" --state open --json url --jq '.[0].url')"
 if [ -z "$pr_url" ] && [ -z "$body_file" ]; then
-  die "no PR is open for $branch yet, so it needs a body. Write one with the /pr skill
+  die "no PR is open for $branch yet, so it needs a body. Write one with /mattpocock-skills:pr
 (Summary / Evidence / Merge Danger) to a scratch file, then:
 
   bin/ship --body-file <path>"

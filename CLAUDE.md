@@ -3,7 +3,7 @@
 Work issues with **`/issue <number>`** (`.claude/skills/issue/SKILL.md`). It drives the whole flow:
 `bin/worktree issue <n>` (issue-linked branch in its own worktree) → `/mattpocock-skills:tdd` → `/commit` → re-check acceptance criteria →
 `/mattpocock-skills:code-review` **and** `/security-review` → `bin/ship --reviewed` →
-PR body via `/pr` → `bin/ship --body-file <path>` → `bin/worktree land <n>` in the background.
+PR body via `/mattpocock-skills:pr` → `bin/ship --body-file <path>` → `bin/worktree land <n>` in the background.
 
 - No issue for the work? Stop and file one (`gh issue create`) with falsifiable acceptance criteria
   before writing code.

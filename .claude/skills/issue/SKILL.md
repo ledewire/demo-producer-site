@@ -105,7 +105,7 @@ fresh stamp, and a fresh review if it is more than mechanical.
 
 ## 5. Ship
 
-Write the PR body with the [`/pr`](../pr/SKILL.md) skill — **Summary** (the smallest visual
+Write the PR body with the `/mattpocock-skills:pr` skill — **Summary** (the smallest visual
 that makes the point: call tree, component tree, diff sketch), **Evidence** (before/after: the
 failing then passing test, or screenshots), **Merge Danger** (one- or two-way door, blast
 radius). Write it to a scratch file, not the repo. Don't add `Closes #N`; `bin/ship` does.
@@ -118,7 +118,7 @@ Refuses an unreviewed `HEAD` or a stale base, runs the same checks CI runs (type
 format, tests with coverage, `npm audit`), pushes (tokenized URL when `GH_TOKEN` is set —
 see `CLAUDE.md`), verifies the push landed, and opens a **draft** PR with `Closes #<number>`
 above your body. Re-running is safe; it reuses the PR and leaves its body alone — after new
-commits, revise it with `/pr` and `gh pr edit --body-file <path>`. Then wait for CI and mark it ready on green:
+commits, revise it with `/mattpocock-skills:pr` and `gh pr edit --body-file <path>`. Then wait for CI and mark it ready on green:
 
 ```bash
 gh pr checks --watch && gh pr ready
