@@ -3,7 +3,10 @@ import { createMerchantClient } from '@/lib/ledewire'
 import { requireAuthForRoute } from '@/lib/route-auth'
 import { apiErrorResponse } from '@/lib/route-errors'
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
   const auth = await requireAuthForRoute()
   if (auth instanceof NextResponse) return auth
 

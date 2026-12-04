@@ -156,9 +156,7 @@ describe('POST /api/mcp-keys', () => {
   })
 
   it("returns an API validation error as a message with the API's status", async () => {
-    mockUserMcpKeys.create.mockRejectedValueOnce(
-      new LedewireError('label is too long', 422),
-    )
+    mockUserMcpKeys.create.mockRejectedValueOnce(new LedewireError('label is too long', 422))
 
     const res = await POST(makeRequest({ label: 'x', can_read_analytics: true }))
 
