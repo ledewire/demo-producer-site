@@ -11,7 +11,8 @@ git worktree; there are no per-worktree containers because this app has no datab
 services — the remote Ledewire API and the session cookie are its only state.
 
 **Every change ships against an issue.** No issue yet? Stop and file one with the user
-(`gh issue create`) before writing code — with falsifiable acceptance criteria (see
+(`gh issue create`) before writing code — with a `## Base branch` section (§ 1) and
+falsifiable acceptance criteria (see
 § _Writing a criterion that can fail_ below).
 
 `bin/ship` enforces the tail of this pipeline and aborts with the fix in the message.
@@ -20,13 +21,30 @@ services — the remote Ledewire API and the session cookie are its only state.
 ## 1. Start
 
 ```bash
-gh issue view <number>       # read it; base is `main` unless the body says **Base branch:**
+gh issue view <number>       # read it, including the base branch it states
 bin/worktree issue <number>
 ```
 
+**Every issue states its base branch** — `staging`, unless the work is a hotfix to production
+(`main`). The body gives it in either form; the bold line wins if it has both:
+
+```markdown
+**Base branch:** staging
+```
+
+```markdown
+## Base branch
+
+staging
+```
+
+`bin/worktree issue` refuses an issue that states neither, before it links a branch: it never
+guesses a base. Get the issue amended (with the user, if it's not yours), then re-run. Filing
+an issue? Put a `## Base branch` section with `staging` in its body.
+
 Links a branch to the issue (`gh issue develop`, so GitHub shows the link), adds a worktree
-for it in `../demo-producer-site-worktrees/<branch>` from `origin/<base>`, records a non-`main`
-base for `bin/ship`, copies the gitignored local files (`.env*.local`,
+for it in `../demo-producer-site-worktrees/<branch>` from `origin/<base>`, records the base
+for `bin/ship` (which refuses a branch without one), copies the gitignored local files (`.env*.local`,
 `.claude/settings.local.json`), and runs `npm ci`. It prints an `EnterWorktree path=...`
 line — run it, passing `path=`, never `name=`.
 

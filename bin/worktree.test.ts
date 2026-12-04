@@ -10,7 +10,7 @@ let worktreeDir: string
 beforeEach(() => {
   sb = sandbox()
   sb.stub('issue_state', 'OPEN')
-  sb.stub('issue_body', 'Do the thing.\n')
+  sb.stub('issue_body', '## Base branch\n\nmain\n\nDo the thing.\n')
   worktreeDir = path.join(sb.root, 'demo-worktrees', '8-the-issue')
 })
 
@@ -27,6 +27,8 @@ function createWorktree() {
 
 describe('bin/worktree issue', () => {
   it('links a branch to the issue and adds a worktree for it from origin/main', () => {
+    sb.stub('issue_body', '**Base branch:** main\n\nDo the thing.\n')
+
     const r = createWorktree()
 
     expect(developCalls()).toEqual(['gh issue develop 8 --base main'])
@@ -105,6 +107,71 @@ describe('bin/worktree issue', () => {
 
     expect(developCalls()).toEqual(['gh issue develop 8 --base feature/batch'])
     expect(sb.git(['config', 'branch.8-the-issue.shipBase'], worktreeDir)).toBe('feature/batch')
+  })
+
+  it('takes the base from a ## Base branch section and branches from it', () => {
+    sb.git(['push', '--quiet', 'origin', 'main:refs/heads/staging'])
+    sb.stub('issue_body', 'Do the thing.\n\n## Base branch\n\nstaging\n\n## Do not\n\nStop.\n')
+
+    createWorktree()
+
+    expect(developCalls()).toEqual(['gh issue develop 8 --base staging'])
+    expect(sb.git(['rev-parse', 'HEAD'], worktreeDir)).toBe(sb.originSha('staging'))
+    expect(sb.git(['config', 'branch.8-the-issue.shipBase'], worktreeDir)).toBe('staging')
+  })
+
+  it('reads a deeper Base branch heading, a backticked value and CRLF line endings', () => {
+    sb.git(['push', '--quiet', 'origin', 'main:refs/heads/staging'])
+    sb.stub('issue_body', 'Do the thing.\r\n\r\n### Base branch\r\n\r\n`staging`\r\n')
+
+    createWorktree()
+
+    expect(developCalls()).toEqual(['gh issue develop 8 --base staging'])
+  })
+
+  it('prefers the **Base branch:** line over a ## Base branch section', () => {
+    sb.git(['push', '--quiet', 'origin', 'main:refs/heads/staging'])
+    sb.stub('issue_body', '## Base branch\n\nmain\n\n**Base branch:** staging\n')
+
+    createWorktree()
+
+    expect(developCalls()).toEqual(['gh issue develop 8 --base staging'])
+  })
+
+  it('ignores a Base branch example quoted in a code fence', () => {
+    sb.git(['push', '--quiet', 'origin', 'main:refs/heads/staging'])
+    sb.stub(
+      'issue_body',
+      'Write it like this:\n\n```markdown\n**Base branch:** main\n\n## Base branch\n\nmain\n```\n\n' +
+        '## Base branch\n\nstaging\n',
+    )
+
+    createWorktree()
+
+    expect(developCalls()).toEqual(['gh issue develop 8 --base staging'])
+  })
+
+  it.each([
+    ['only a fenced example', '```\n## Base branch\n\nmain\n```\n'],
+    ['no base at all', 'Do the thing.\n'],
+    ['an empty section', '## Base branch\n\n## Do not\n\nStop.\n'],
+    ['a level-1 heading', '# Base branch\n\nmain\n'],
+  ])('refuses an issue with %s, before linking a branch or adding a worktree', (_, body) => {
+    sb.stub('issue_body', body)
+
+    const r = sb.run('worktree', ['issue', '8'])
+
+    expect(r.status).not.toBe(0)
+    expect(r.out).toContain('**Base branch:** <branch>')
+    expect(r.out).toContain('## Base branch')
+    expect(developCalls()).toEqual([])
+    expect(existsSync(worktreeDir)).toBe(false)
+  })
+
+  it('records a main base for bin/ship too', () => {
+    createWorktree()
+
+    expect(sb.git(['config', 'branch.8-the-issue.shipBase'], worktreeDir)).toBe('main')
   })
 })
 

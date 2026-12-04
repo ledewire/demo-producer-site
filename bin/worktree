@@ -12,8 +12,9 @@
 #   bin/worktree rm <n>      remove issue <n>'s worktree (refuses uncommitted changes)
 #   bin/worktree land <n>    wait for issue <n>'s PR to close, then rm its worktree
 #
-# Worktrees live in ../<repo>-worktrees/<branch>. The base branch is the issue's
-# **Base branch:** field, else main.
+# Worktrees live in ../<repo>-worktrees/<branch>. The base branch is the one the
+# issue states, as a **Base branch:** line or a ## Base branch section. An issue
+# that states none is refused: the base is never guessed.
 set -euo pipefail
 
 die() { echo "bin/worktree: $*" >&2; exit 1; }
@@ -60,6 +61,23 @@ inside() {
   return 1
 }
 
+# The base branch an issue body (on stdin) states: a **Base branch:** line, else
+# the first non-blank line under a "## Base branch" heading (level 2 or deeper).
+# Backticks around the value are dropped, and fenced code blocks are skipped, so
+# a quoted example never counts. Prints nothing when it states neither.
+issue_base() {
+  tr -d '\r' | awk '
+    function branch_token(v) { gsub(/`/, "", v); sub(/^[ \t]+/, "", v); sub(/[ \t].*$/, "", v); return v }
+    /^[ \t]*(```|~~~)/ { in_fence = !in_fence; if (section == "reading") section = "done"; next }
+    in_fence { next }
+    bold == "" && /^\*\*Base branch:\*\*/ { v = $0; sub(/^\*\*Base branch:\*\*/, "", v); bold = branch_token(v) }
+    section == "reading" && /^#/ { section = "done" }
+    section == "reading" && NF { heading = branch_token($0); section = "done" }
+    section == "" && /^##+[ \t]+Base branch[ \t]*$/ { section = "reading" }
+    END { print (bold != "" ? bold : heading) }
+  '
+}
+
 linked_branch() {
   gh issue develop --list "$1" 2>/dev/null | awk 'NR == 1 { print $1 }'
 }
@@ -79,13 +97,20 @@ cmd_issue() {
     return
   fi
 
-  body="$(gh issue view "$n" --json body --jq .body)"
-  base="$(printf '%s\n' "$body" | sed -n 's/^\*\*Base branch:\*\* *`\{0,1\}\([^` ]*\)`\{0,1\}.*/\1/p' | head -n 1)"
-  base="${base:-main}"
+  body="$(gh issue view "$n" --json body --jq .body)" || die "cannot read issue #$n."
+  base="$(printf '%s\n' "$body" | issue_base)"
+  [ -n "$base" ] || die "issue #$n does not state its base branch, and bin/worktree never guesses one.
+Add either form to the issue body (staging, unless the work is a hotfix to production):
+
+  **Base branch:** <branch>
+
+  ## Base branch
+
+  <branch>"
   # Anyone can write an issue body; keep it to a plain branch name before git sees it.
   case "$base" in
-    ''|-*|*..*|*[!A-Za-z0-9._/-]*)
-      die "the issue's **Base branch:** '$base' is not a usable branch name — fix the issue body." ;;
+    -*|*..*|*[!A-Za-z0-9._/-]*)
+      die "the issue's base branch '$base' is not a usable branch name — fix the issue body." ;;
   esac
 
   git -C "$main_root" fetch --quiet origin "$base"
@@ -108,7 +133,7 @@ cmd_issue() {
   else
     git -C "$main_root" worktree add --quiet --track -b "$branch" "$path" "origin/$branch"
   fi
-  [ "$base" = "main" ] || git -C "$path" config "branch.$branch.shipBase" "$base"
+  git -C "$path" config "branch.$branch.shipBase" "$base"
 
   local f
   while read -r f; do
@@ -194,6 +219,6 @@ case "${1:-}" in
   list)  git -C "$main_root" worktree list ;;
   rm)    cmd_rm "${2:-}" ;;
   land)  cmd_land "${2:-}" ;;
-  -h|--help|'') sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|'') sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$1' (try --help)" ;;
 esac

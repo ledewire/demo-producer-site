@@ -17,6 +17,7 @@ afterEach(() => sb.cleanup())
 
 function onIssueBranch() {
   sb.git(['checkout', '--quiet', '-b', BRANCH])
+  sb.git(['config', `branch.${BRANCH}.shipBase`, 'main'])
   sb.commit('feat: the change')
 }
 
@@ -52,6 +53,33 @@ describe('bin/ship', () => {
     expect(r.status).not.toBe(0)
     expect(r.out).toContain('on main')
     expect(npmRuns()).toEqual([])
+  })
+
+  it('refuses a branch with no recorded base, pointing to bin/worktree issue, and pushes nothing', () => {
+    sb.git(['checkout', '--quiet', '-b', BRANCH])
+    sb.commit('feat: the change')
+
+    const r = sb.run('ship', ['--body-file', sb.body])
+
+    expect(r.status).not.toBe(0)
+    expect(r.out).toContain('no recorded base')
+    expect(r.out).toContain('bin/worktree issue 8')
+    expect(r.out).toContain(`git config branch.${BRANCH}.shipBase <base>`)
+    expect(npmRuns()).toEqual([])
+    expect(sb.originSha(BRANCH)).toBe('')
+    expect(prCreates()).toEqual([])
+  })
+
+  it('opens the PR against the recorded base', () => {
+    sb.git(['push', '--quiet', 'origin', 'main:refs/heads/staging'])
+    onIssueBranch()
+    sb.git(['config', `branch.${BRANCH}.shipBase`, 'staging'])
+    reviewed()
+
+    const r = sb.run('ship', ['--body-file', sb.body])
+
+    expect(r.status, r.out).toBe(0)
+    expect(prCreates()[0]).toContain('--base staging')
   })
 
   it('refuses an unreviewed HEAD, naming both reviews, and pushes nothing', () => {
