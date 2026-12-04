@@ -7,6 +7,12 @@ PR body via `/mattpocock-skills:pr` → `bin/ship --body-file <path>` → `bin/w
 
 - No issue for the work? Stop and file one (`gh issue create`) with falsifiable acceptance criteria
   before writing code.
+- Every issue states its base branch: `staging`, unless the work is a hotfix to production
+  (`main`). Either form works, and the bold line wins if a body has both:
+  `**Base branch:** staging`, or a `## Base branch` section whose first line is `staging`. When
+  filing an issue, include `## Base branch` with `staging` in the body. `bin/worktree issue`
+  refuses an issue that states neither, and `bin/ship` refuses a branch with no recorded base —
+  nothing defaults to `main`.
 - Never commit on `main`/`staging`, and never hand-create an issue branch — `bin/worktree issue`
   links it to the issue, and `bin/ship` reads the issue number from the branch name.
 - Node 26 everywhere (`.nvmrc`): CI, the devcontainer, Vercel (`engines`),
