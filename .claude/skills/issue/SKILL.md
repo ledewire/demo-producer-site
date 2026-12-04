@@ -87,11 +87,12 @@ get the issue amended (or the criterion moved to the issue that owns it) before 
 **Both are mandatory, on every issue.** Name the plugin's review in full — bare
 `/code-review` is a different built-in that an agent cannot invoke.
 
-Point them at the branch diff against the base, including uncommitted and new files:
+Give `/mattpocock-skills:code-review` `origin/<base>` as its fixed point; it builds the diff
+itself, uncommitted and untracked files included. Point `/security-review` at the same changes:
 
 ```bash
-git diff origin/<base>                # note: no `...HEAD`
-git status --porcelain | grep '^??'   # new files git diff won't show
+git diff --merge-base origin/<base>        # the branch's changes, working tree included
+git ls-files --others --exclude-standard   # new files git diff won't show
 ```
 
 Fix or consciously accept what they find (say which, and why), commit, then record it:
