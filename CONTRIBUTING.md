@@ -14,6 +14,33 @@ Every change ships against a GitHub issue with falsifiable acceptance criteria a
 
 Agents: `/issue <n>` runs this whole flow — see `.claude/skills/issue/SKILL.md`.
 
+## Dependency update sweep
+
+`.github/workflows/deps-update-sweep.yml` runs every Monday at 9 AM UTC, and on demand from **Actions → Deps Update Sweep → Run workflow**. It is ported from `ledewire/api`'s gem update sweep, and `demo-buyer-site` runs the same one, so keep the two in step.
+
+| Behaviour              | Detail                                                                                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Scope**              | `npm update --package-lock-only` against `staging`: newer versions within the ranges already in `package.json`. `package.json` itself is never changed, so a major upgrade (or a `0.x` minor, such as a new `@ledewire/node`) stays a manual issue |
+| **Lockfile unchanged** | The run succeeds and opens nothing                                                                                                                                                                                                                 |
+| **Lockfile changed**   | Commits only `package-lock.json` and opens a PR against `staging`                                                                                                                                                                                  |
+| **Branch**             | `automated/deps-update-sweep`, reset from `staging` and force-pushed each run, so at most one sweep PR is open and its diff is always current                                                                                                      |
+| **PR body**            | A table of each direct dependency's old → new version, the transitive changes in a collapsed section, and `npm audit` output, so a reviewer can tell a security fix from routine freshness                                                         |
+| **Merging**            | Never automatic. A human merges it into `staging` like any PR; it reaches production when `staging` is next merged into `main`                                                                                                                     |
+
+The PR body is built by `bin/deps-sweep-report.ts`, tested in `bin/deps-sweep-report.test.ts`. The workflow itself can't be exercised from a pull request — `schedule` and `workflow_dispatch` only fire from the default branch — so the script is the part that is verifiable before merge.
+
+`--package-lock-only` means the sweep never installs anything: no newly published package's install script runs on the runner. Even so, the write credential is minted only after the update and report steps, and the checkout persists no credentials. Keep that ordering if you edit the workflow.
+
+Dependabot still opens grouped **GitHub Actions** updates against `staging` (`.github/dependabot.yml`). Dependabot _alerts_ are a repository setting and are unaffected by that file.
+
+### One-time setup (human-only)
+
+The sweep pushes and opens its PR as the org's `ledewire-gem-sweep` GitHub App, not `GITHUB_TOKEN`. That isn't optional: a PR opened with `GITHUB_TOKEN` triggers no `pull_request` runs, and with nothing auto-merging, CI is the whole review signal. Until both steps are done, the workflow is present but cannot run.
+
+1. **Install the App on this repo.** GitHub → **ledewire** org settings → **GitHub Apps** → `ledewire-gem-sweep` → **Configure** → **Repository access** → add `demo-producer-site`. Its permissions (Contents and Pull requests, read and write) are already right.
+2. **Give this repo the org secrets.** Org settings → **Secrets and variables → Actions**: `DEPS_SWEEP_APP_ID` (the App's ID) and `DEPS_SWEEP_APP_PRIVATE_KEY` (the full `.pem`, `BEGIN`/`END` lines included), each with repository access including `demo-producer-site`. They are shared with `demo-buyer-site` and `ledewire-js-sdk`; create them once.
+3. **Verify:** run the workflow by hand. With dependencies current it opens nothing. Otherwise it opens a PR against `staging` that carries the `ci` check. If the check is missing, the App token isn't being used — recheck step 2.
+
 ## Pre-PR checklist
 
 ```bash

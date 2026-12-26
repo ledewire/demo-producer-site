@@ -1,0 +1,162 @@
+name: Deps Update Sweep
+
+# A weekly `npm update` against staging, opened as one PR. Ported from
+# ledewire/api's gem-update-sweep.yml; demo-buyer-site runs the same sweep,
+# so keep the two in step. See CONTRIBUTING.md § Dependency update sweep.
+
+on:
+  schedule:
+    # Every Monday at 9 AM UTC
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+# GITHUB_TOKEN is used only to read the repository. Every write — the branch
+# push and the PR — goes through a GitHub App token minted late in the job,
+# because a PR opened with GITHUB_TOKEN does not trigger `pull_request` runs,
+# and CI is the entire review signal for a sweep that nothing auto-merges.
+permissions:
+  contents: read
+
+# A sweep resets and force-pushes a shared branch, so two runs must never
+# overlap. A manual dispatch during the weekly run waits rather than racing it.
+concurrency:
+  group: deps-update-sweep
+  cancel-in-progress: false
+
+env:
+  SWEEP_BRANCH: automated/deps-update-sweep
+  BASE_BRANCH: staging
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      # Checked out with the default read-only GITHUB_TOKEN, and with
+      # persist-credentials off so no credential is written to .git/config.
+      - name: Checkout staging
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # --package-lock-only resolves newer versions within package.json's ranges
+      # and rewrites only the lockfile: nothing is downloaded into node_modules
+      # and no package's install script runs. package.json is left alone.
+      - name: Run npm update
+        run: |
+          cp package-lock.json "$RUNNER_TEMP/package-lock.before.json"
+          npm update --package-lock-only
+
+      - name: Check whether the lockfile moved
+        id: sweep
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'Dependencies are already current — nothing to open a PR for.'
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the PR body
+        if: steps.sweep.outputs.changed == 'true'
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bin/deps-sweep-report.ts \
+            "$RUNNER_TEMP/package-lock.before.json" package-lock.json > "$RUNNER_TEMP/deps-table.md"
+
+          # npm audit exits non-zero when it finds an advisory. That is a thing
+          # to report in the PR, not a reason to fail the sweep.
+          npm audit > "$RUNNER_TEMP/audit.txt" 2>&1 || true
+
+          # A PR body is capped at 65,536 characters. The tables are a few KB, so
+          # cut a long audit short rather than have `gh pr create` refuse the body.
+          if [ "$(wc -c < "$RUNNER_TEMP/audit.txt")" -gt 40000 ]; then
+            head -c 40000 "$RUNNER_TEMP/audit.txt" > "$RUNNER_TEMP/audit.cut"
+            printf '\n… truncated; run `npm audit` on the branch for the rest.\n' >> "$RUNNER_TEMP/audit.cut"
+            mv "$RUNNER_TEMP/audit.cut" "$RUNNER_TEMP/audit.txt"
+          fi
+
+          {
+            echo 'Automated `npm update` sweep against `'"$BASE_BRANCH"'`.'
+            echo
+            echo '## Dependency changes'
+            echo
+            cat "$RUNNER_TEMP/deps-table.md"
+            echo
+            echo '## npm audit'
+            echo
+            echo 'Run after the update, so this reflects the proposed lockfile:'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/audit.txt"
+            echo '```'
+            echo
+            echo 'This PR is opened by the weekly sweep and force-pushed on each run.'
+            echo 'Review the CI result below before merging — nothing here auto-merges.'
+          } > "$RUNNER_TEMP/pr-body.md"
+
+      # Only now is a privileged credential brought onto the runner. GITHUB_TOKEN
+      # is not an option here: PRs it opens do not trigger `pull_request` runs,
+      # and CI is the entire review signal for a sweep.
+      - name: Generate GitHub App token
+        id: app-token
+        if: steps.sweep.outputs.changed == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.DEPS_SWEEP_APP_ID }}
+          private-key: ${{ secrets.DEPS_SWEEP_APP_PRIVATE_KEY }}
+
+      - name: Commit the lockfile to the sweep branch
+        if: steps.sweep.outputs.changed == 'true'
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Commit as the App, so the commit is attributed to the same identity
+          # that opens the PR. Quoted — an unquoted [bot] is a shell glob.
+          user_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+          # -B resets the branch from the staging checkout on every run, so the
+          # diff is always current against staging and never accumulates.
+          git checkout -B "$SWEEP_BRANCH"
+          git add package-lock.json
+          git commit -m 'chore(deps): weekly npm update sweep'
+
+          # The checkout persisted no credentials, so the token is supplied
+          # here. Actions masks it in logs.
+          git push --force \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:${SWEEP_BRANCH}"
+
+      - name: Open or update the sweep PR
+        if: steps.sweep.outputs.changed == 'true'
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # --head matches on the branch name alone, so a fork PR from a branch
+          # of the same name would match too. Only the App's own PR, from this
+          # repository, is the sweep PR; anything else is left alone.
+          existing="$(gh pr list --head "$SWEEP_BRANCH" --base "$BASE_BRANCH" \
+            --state open --json number,isCrossRepository,author \
+            --jq '[.[] | select(.isCrossRepository | not)
+                       | select(.author.login == "app/" + $ENV.APP_SLUG)][0].number // empty')"
+
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body-file "$RUNNER_TEMP/pr-body.md"
+            echo "Updated existing sweep PR #${existing}"
+          else
+            gh pr create \
+              --base "$BASE_BRANCH" \
+              --head "$SWEEP_BRANCH" \
+              --title 'chore(deps): weekly npm update sweep' \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
